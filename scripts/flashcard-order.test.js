@@ -139,3 +139,81 @@ test('interval labels are short and human readable', function () {
   assert.equal(order.formatInterval(21 * 86400000), '3 tyg.');
   assert.equal(order.formatInterval(90 * 86400000), '3 mies.');
 });
+
+test('schedule: mastered marks card as neverRepeat with null due and can be re-scheduled later', function () {
+  const mastered = order.scheduleReview({ reps: 1, interval: 3, ease: 2.5 }, 'mastered', 3, 1000);
+  assert.equal(mastered.neverRepeat, true);
+  assert.equal(mastered.due, null);
+  assert.equal(order.isNeverRepeat(mastered), true);
+  assert.equal(order.isNeverRepeat({ grade: 'mastered', due: null }), true);
+  const regraded = order.scheduleReview(mastered, 'again', 0, 2000);
+  assert.equal(regraded.neverRepeat, false);
+  assert.equal(order.isNeverRepeat(regraded), false);
+  assert.equal(regraded.due, 2000 + 10 * 60 * 1000);
+});
+
+test('study queue completely excludes neverRepeat cards even as fallback', function () {
+  const pool = [card('keep', 'A', 'review'), card('done1', 'B', 'known'), card('done2', 'C', 'known')];
+  const review = {
+    done1: { due: null, neverRepeat: true, grade: 'mastered' },
+    done2: { due: null, grade: 'mastered' }
+  };
+  const queue = order.buildStudyQueue(pool, review, 1000, 'all');
+  assert.deepEqual(queue.map(function (item) { return item.id; }), ['keep']);
+  assert.deepEqual(order.buildStudyQueue([card('done1', 'B', 'known')], review, 1000, 'all'), []);
+});
+
+test('cardPriority assigns Staff Frontend 5-tier hierarchy', function () {
+  assert.equal(order.cardPriority(Object.assign(card('js1', 'JAVASCRIPT'), { kind: 'concept', question: 'Jak działa event loop?' })).tier, 1);
+  assert.equal(order.cardPriority(Object.assign(card('jsbug', 'JAVASCRIPT'), { kind: 'bug', source_deck: 'JavaScript Types & Senior Bugs 2026' })).tier, 2);
+  assert.equal(order.cardPriority(Object.assign(card('next1', 'NEXT.JS 16'), { kind: 'concept' })).tier, 2);
+  assert.equal(order.cardPriority(Object.assign(card('perf1', 'FRONTEND PERFORMANCE • CORE WEB VITALS'), { kind: 'concept' })).tier, 2);
+  assert.equal(order.cardPriority(Object.assign(card('sd1', 'SYSTEM DESIGN'), { kind: 'architecture' })).tier, 3);
+  assert.equal(order.cardPriority(Object.assign(card('pg1', 'POSTGRESQL'), { kind: 'concept' })).tier, 4);
+  assert.equal(order.cardPriority(Object.assign(card('kfk1', 'KAFKA'), { kind: 'concept' })).tier, 5);
+});
+
+test('buildPriorityQueue orders due first, then Tier 1..5 interleaved by topic, excluding neverRepeat', function () {
+  const pool = [
+    Object.assign(card('t5-ai', 'AI CODING'), { kind: 'concept' }),
+    Object.assign(card('t3-sd', 'SYSTEM DESIGN'), { kind: 'architecture' }),
+    Object.assign(card('t1-react', 'REACT FUNDAMENTALS'), { kind: 'concept', question: 'Jak działa useEffect?' }),
+    Object.assign(card('t1-js1', 'JAVASCRIPT'), { kind: 'concept', question: 'Jak działa event loop?' }),
+    Object.assign(card('t1-js2', 'JAVASCRIPT'), { kind: 'concept', question: 'Co to closure?' }),
+    Object.assign(card('t1-skip', 'HTTP'), { kind: 'concept' }),
+    Object.assign(card('t4-due', 'POSTGRESQL'), { kind: 'concept' })
+  ];
+  const review = {
+    't4-due': { due: 500 },
+    't1-skip': { due: null, neverRepeat: true, grade: 'mastered' }
+  };
+  const queue = order.buildPriorityQueue(pool, review, 1000, 'all');
+  const ids = queue.map(function (c) { return c.id; });
+  assert.equal(ids[0], 't4-due');
+  assert.ok(!ids.includes('t1-skip'));
+  // Tier 1 cards come before Tier 3 and Tier 5
+  const tier1End = Math.max(ids.indexOf('t1-react'), ids.indexOf('t1-js1'), ids.indexOf('t1-js2'));
+  assert.ok(tier1End < ids.indexOf('t3-sd'));
+  assert.ok(ids.indexOf('t3-sd') < ids.indexOf('t5-ai'));
+  // Tier 1 cards are interleaved so the two JAVASCRIPT cards are not back-to-back
+  assert.notEqual(Math.abs(ids.indexOf('t1-js1') - ids.indexOf('t1-js2')), 1);
+
+  // Tier filter restricts strictly to the chosen stage
+  const onlyTier3 = order.buildPriorityQueue(pool, review, 1000, 'all', 3);
+  assert.deepEqual(onlyTier3.map(function (c) { return c.id; }), ['t3-sd']);
+});
+
+test('summarizeLearningPath tracks per-tier mastery and advances recommendedTier', function () {
+  const pool = [
+    Object.assign(card('t1', 'REACT FUNDAMENTALS', 'known'), { kind: 'concept' }),
+    Object.assign(card('t2', 'PLAYWRIGHT', 'review'), { kind: 'concept' }),
+    Object.assign(card('t5', 'DOCKER', 'review'), { kind: 'concept' })
+  ];
+  const review = { t1: { due: null, neverRepeat: true, grade: 'mastered' } };
+  const summary = order.summarizeLearningPath(pool, review, 1000);
+  assert.equal(summary.tiers[0].total, 1);
+  assert.equal(summary.tiers[0].mastered, 1);
+  assert.equal(summary.tiers[0].remaining, 0);
+  assert.equal(summary.tiers[0].pct, 100);
+  assert.equal(summary.recommendedTier, 2);
+});
