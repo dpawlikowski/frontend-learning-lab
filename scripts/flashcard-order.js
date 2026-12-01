@@ -341,6 +341,12 @@
     return { tiers: tiers, recommendedTier: active ? active.tier : 1 };
   }
 
+  function streakMultiplier(streakDays) {
+    const days = Math.max(0, Math.floor(Number(streakDays) || 0));
+    if (days <= 1) return 1;
+    return Math.min(2, Number((1 + (days - 1) * 0.1).toFixed(1)));
+  }
+
   return {
     SESSION_SIZES: SESSION_SIZES,
     STUDY_ORDERS: STUDY_ORDERS,
@@ -350,6 +356,7 @@
     isNeverRepeat: isNeverRepeat,
     scheduleReview: scheduleReview,
     formatInterval: formatInterval,
+    streakMultiplier: streakMultiplier,
     filterCards: filterCards,
     normalizeSessionSize: normalizeSessionSize,
     normalizeStudyOrder: normalizeStudyOrder,

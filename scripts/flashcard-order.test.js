@@ -217,3 +217,13 @@ test('summarizeLearningPath tracks per-tier mastery and advances recommendedTier
   assert.equal(summary.tiers[0].pct, 100);
   assert.equal(summary.recommendedTier, 2);
 });
+
+test('streakMultiplier scales +0.1 per consecutive day from 1.0 up to 2.0', function () {
+  assert.equal(order.streakMultiplier(0), 1);
+  assert.equal(order.streakMultiplier(1), 1);
+  assert.equal(order.streakMultiplier(2), 1.1);
+  assert.equal(order.streakMultiplier(3), 1.2);
+  assert.equal(order.streakMultiplier(6), 1.5);
+  assert.equal(order.streakMultiplier(11), 2);
+  assert.equal(order.streakMultiplier(30), 2);
+});
