@@ -218,7 +218,7 @@
       advanced: 4
     }[kind] || 10;
     score += kindBonus;
-    if (/Recruitment Core|Security 2026|REST • API Design|Interview Playbook/i.test(deck)) score += 12;
+    if (/Recruitment Core|Security 2026|Security Masterclass 2026|REST • API Design|Interview Playbook/i.test(deck)) score += 12;
     if (HIGH_SIGNAL_RE.test((c.question || '') + ' ' + (c.category || ''))) score += 18;
     if (c.example && String(c.example).trim()) score += 4;
     if (c.misconception && String(c.misconception).trim()) score += 4;
